@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA / Add to Home Screen Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="VibeCards" />
+  <meta name="theme-color" content="#F5F5F7" />
+  <title>VibeCards · 每日口语卡片</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-canvas: #F5F5F7;
+      --card-bg: #FFFFFF;
+      --text-primary: #1D1D1F;
+      --text-secondary: #86868B;
+      --apple-blue: #007AFF;
+      --apple-green: #34C759;
+      --apple-amber: #FF9500;
+      --apple-red: #FF3B30;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overscroll-behavior-y: none;
+      overflow-x: hidden;
+    }
+
+    .safe-top {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+
+    .safe-bottom {
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Apple Frosted Glass Bar */
+    .glass-bar {
+      background: rgba(245, 245, 247, 0.85);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+    }
+
+    /* Narrow & Tall Portrait Apple Flashcard */
+    .apple-card {
+      width: min(316px, 92vw);
+      min-height: 540px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border-radius: 30px;
+      border: 1px solid rgba(0, 0, 0, 0.045);
+      box-shadow:
+        0 18px 44px -14px rgba(0, 0, 0, 0.075),
+        0 4px 12px -2px rgba(0, 0, 0, 0.03);
+      will-change: transform, opacity;
+      touch-action: pan-y;
+      user-select: none;
+    }
+
+    .apple-card.dragging {
+      transition: none !important;
+      cursor: grabbing;
+    }
+
+    .apple-card.animating {
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+    }
+
+    /* Speaking feedback: color flash only, so it never fights the press-scale */
+    @keyframes speakPulse {
+      0% { color: #007AFF; }
+      100% { color: inherit; }
+    }
+    .speaking-pulse {
+      animation: speakPulse 0.35s ease-out;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .sync-spinning {
+      animation: spinSlow 0.9s linear infinite;
+    }
+
+    .ios-toast {
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center">
+
+  <!-- Mobile-First App Shell -->
+  <div id="appShell" class="w-full max-w-[430px] min-h-screen flex flex-col relative bg-[#F5F5F7] sm:shadow-[0_0_60px_rgba(0,0,0,0.06)]">
+
+    <!-- Frosted Top Bar -->
+    <header class="sticky top-0 z-30 glass-bar border-b border-black/[0.05] px-4 pb-3 safe-top">
+      <div class="flex items-center justify-between gap-2">
+        <!-- Segmented Toggle: 今日学习 | 全部词库 -->
+        <div class="bg-black/[0.06] p-[3px] rounded-[11px] flex items-center">
+          <button id="tabStudyBtn" onclick="setView('study')"
+            class="px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm">
+            今日学习
+          </button>
+          <button id="tabAllBtn" onclick="setView('all')"
+            class="px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-medium transition-all text-[#6E6E73]">
+            全部词库
+          </button>
+        </div>
+
+        <!-- Compact Icon Controls: Schedule, Cloud Sync, Batch Import (US Voice Only) -->
+        <div class="flex items-center gap-1.5">
+          <!-- 7-Day Review Schedule -->
+          <button onclick="openScheduleModal()" title="复习计划"
+            class="w-8 h-8 rounded-full bg-white border border-black/[0.06] flex items-center justify-center text-[#1D1D1F] active:scale-95 transition-transform">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </button>
+
+          <!-- Cloud Auto-Sync -->
+          <button id="syncBtn" onclick="handleTopSyncClick()" title="云端同步"
+            class="w-8 h-8 rounded-full bg-white border border-black/[0.06] flex items-center justify-center text-[#1D1D1F] active:scale-95 transition-transform">
+            <svg id="syncIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+
+          <!-- Batch Import / Sync Settings (+) -->
+          <button onclick="openImportModal()" title="同步与导入"
+            class="w-8 h-8 rounded-full bg-[#007AFF] text-white flex items-center justify-center shadow-sm active:scale-95 transition-transform">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: Study Card Stage                                            -->
+    <!-- =================================================================== -->
+    <main id="studyView" class="flex-1 flex flex-col items-center justify-center px-4 py-5 overflow-hidden">
+      <div id="cardStage" class="w-full flex items-center justify-center">
+        <!-- Active Flashcard Rendered Here -->
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: All Vocabulary Library (3 Fixed Categories)                 -->
+    <!-- =================================================================== -->
+    <main id="allVocabView" class="hidden flex-1 flex-col px-4 pt-4 pb-10">
+      <!-- Search Bar -->
+      <div class="relative mb-3">
+        <svg class="w-4 h-4 text-[#8E8E93] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+        </svg>
+        <input id="vocabSearchInput" type="search" oninput="renderAllVocab()" placeholder="搜索单词、释义或画面..."
+          class="w-full pl-10 pr-4 py-2.5 rounded-[14px] bg-white border border-black/[0.05] text-[14px] text-[#1D1D1F] placeholder-[#AEAEB2] outline-none focus:ring-2 focus:ring-[#007AFF]/30" />
+      </div>
+
+      <!-- 3 Category Filter Pills -->
+      <div id="categoryPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Count Caption -->
+      <div class="flex items-center justify-between px-1 mb-2.5">
+        <span id="vocabCountLabel" class="text-[12px] text-[#86868B] font-medium">共 0 个词</span>
+        <span class="text-[11.5px] text-[#AEAEB2]">点击任意卡片查看详情</span>
+      </div>
+
+      <!-- Word List -->
+      <div id="vocabList" class="space-y-2.5">
+        <!-- Rendered by JS -->
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- Bottom Action Dock                                                  -->
+    <!-- =================================================================== -->
+    <footer id="actionDock" class="sticky bottom-0 z-20 px-5 pt-2 safe-bottom transition-all">
+      <div id="actionButtonsContainer" class="w-full max-w-[316px] mx-auto">
+        <!-- Review Buttons or Subtle Swipe Cue Rendered Here -->
+      </div>
+    </footer>
+
+    <!-- Floating iOS Toast -->
+    <div id="toast" class="ios-toast pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-[60] opacity-0 -translate-y-3">
+      <div class="px-4 py-2 rounded-full bg-[#1D1D1F]/92 text-white text-[13px] font-medium shadow-lg backdrop-blur-md flex items-center gap-2 whitespace-nowrap">
+        <span id="toastDot" class="w-2 h-2 rounded-full bg-[#34C759]"></span>
+        <span id="toastText">已保存</span>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 1: 7-Day Review Schedule & Simulation                         -->
+    <!-- =================================================================== -->
+    <div id="scheduleModal" class="fixed inset-0 z-50 hidden">
+      <div class="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onclick="closeScheduleModal()"></div>
+      <div class="absolute bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-[#F5F5F7] rounded-t-[28px] max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="w-10 h-1 bg-black/15 rounded-full mx-auto mt-2.5 mb-1"></div>
+        <div class="flex items-center justify-between px-5 py-3 border-b border-black/[0.06]">
+          <h2 class="text-[17px] font-semibold text-[#1D1D1F]">复习计划</h2>
+          <button onclick="closeScheduleModal()" class="w-7 h-7 rounded-full bg-black/[0.06] flex items-center justify-center text-[#6E6E73]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <!-- KPI Summary -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-white rounded-[16px] p-3.5 text-center border border-black/[0.04]">
+              <div id="schedNewCount" class="text-[22px] font-bold text-[#007AFF] tabular-nums">0</div>
+              <div class="text-[11.5px] text-[#86868B] mt-0.5">今日新词</div>
+            </div>
+            <div class="bg-white rounded-[16px] p-3.5 text-center border border-black/[0.04]">
+              <div id="schedDueCount" class="text-[22px] font-bold text-[#FF9500] tabular-nums">0</div>
+              <div class="text-[11.5px] text-[#86868B] mt-0.5">到期复习</div>
+            </div>
+            <div class="bg-white rounded-[16px] p-3.5 text-center border border-black/[0.04]">
+              <div id="schedMasteredCount" class="text-[22px] font-bold text-[#34C759] tabular-nums">0</div>
+              <div class="text-[11.5px] text-[#86868B] mt-0.5">复习队列中</div>
+            </div>
+          </div>
+
+          <!-- Reset Control -->
+          <div class="space-y-2.5 pt-1">
+            <button id="resetProgressBtn" onclick="handleResetProgress()"
+              class="w-full py-2.5 rounded-[16px] bg-white border border-black/[0.06] text-[#FF3B30] text-[13.5px] font-medium active:scale-[0.98] transition">
+              重置所有学习进度
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 2: Cloud Auto-Sync & Manual Batch Import                      -->
+    <!-- =================================================================== -->
+    <div id="importModal" class="fixed inset-0 z-50 hidden">
+      <div class="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onclick="closeImportModal()"></div>
+      <div class="absolute bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-[#F5F5F7] rounded-t-[28px] max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="w-10 h-1 bg-black/15 rounded-full mx-auto mt-2.5 mb-1"></div>
+        <div class="flex items-center justify-between px-5 py-3 border-b border-black/[0.06]">
+          <h2 class="text-[17px] font-semibold text-[#1D1D1F]">同步与导入</h2>
+          <button onclick="closeImportModal()" class="w-7 h-7 rounded-full bg-black/[0.06] flex items-center justify-center text-[#6E6E73]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <!-- Segmented Tabs -->
+          <div class="bg-black/[0.06] p-[3px] rounded-[12px] grid grid-cols-2">
+            <button id="importTabCloud" onclick="switchImportTab('cloud')"
+              class="py-1.5 rounded-[9px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm">
+              云端自动同步
+            </button>
+            <button id="importTabManual" onclick="switchImportTab('manual')"
+              class="py-1.5 rounded-[9px] text-[13px] font-medium transition-all text-[#6E6E73]">
+              手动粘贴导入
+            </button>
+          </div>
+
+          <!-- Tab 1: Google Sheets Cloud Auto-Sync -->
+          <div id="cloudSyncPane" class="space-y-3.5">
+            <div class="bg-white rounded-[18px] p-4 border border-black/[0.05] space-y-3">
+              <div class="space-y-1">
+                <div class="text-[13.5px] font-semibold text-[#1D1D1F]">绑定《每日口语词汇总表》</div>
+                <p class="text-[12px] text-[#86868B] leading-relaxed">
+                  绑定一次后，每次打开 App 都会自动从 Google Sheets 拉取新词，并保留你已有的复习进度。
+                </p>
+              </div>
+              <input id="syncUrlInput" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv"
+                class="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F5F5F7] text-[12.5px] text-[#1D1D1F] placeholder-[#AEAEB2] outline-none focus:ring-2 focus:ring-[#007AFF]/40" />
+              <div class="rounded-[12px] bg-[#F7F6F2] border border-[#EFECE4] px-3 py-2.5 text-[11.5px] text-[#5C5852] leading-relaxed">
+                <span class="font-semibold">获取方式：</span>在 Google Sheets 顶部点「文件」→「共享」→「发布到网络」→ 选择工作表「词汇总表」与格式「CSV」→ 复制链接粘贴到上方。
+              </div>
+            </div>
+            <button onclick="saveAndSyncCloud()"
+              class="w-full py-3.5 rounded-[16px] bg-[#007AFF] text-white text-[15px] font-semibold shadow-sm active:scale-[0.98] transition">
+              保存并立即同步
+            </button>
+          </div>
+
+          <!-- Tab 2: Manual Paste Import -->
+          <div id="manualImportPane" class="hidden space-y-3.5">
+            <div class="bg-white rounded-[18px] p-4 border border-black/[0.05] space-y-2.5">
+              <p class="text-[12.5px] text-[#6E6E73] leading-relaxed">
+                直接从《每日口语词汇总表》复制多行粘贴到下方，系统会自动解析并加入<span class="text-[#007AFF] font-medium">今日新词</span>队列：
+              </p>
+              <textarea id="bulkInput" rows="7" placeholder="单词/短语	口语核心义	脑补画面	高频搭配	例句..."
+                class="w-full p-3 rounded-[12px] bg-[#F5F5F7] text-[12.5px] text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#007AFF]/40"></textarea>
+            </div>
+            <button onclick="handleBulkImport()"
+              class="w-full py-3.5 rounded-[16px] bg-[#007AFF] text-white text-[15px] font-semibold shadow-sm active:scale-[0.98] transition">
+              解析并导入新词
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Preloaded 23 Convenience-Store Snack Words (3 Exact Categories)
+    // =========================================================================
+    const CATEGORIES = ['全部', '具体事物（名词）', '感觉与状态（形容词）', '地道短语（词组）'];
+    const EBBINGHAUS_STEPS = [1, 3, 7, 15, 30];
+    const STORAGE_KEY = 'vibecards_final_v1_words';
+    const SYNC_URL_KEY = 'vibecards_final_v1_sync_url';
+
+    const INITIAL_WORDS = [
+      // 感觉与状态（形容词）(11)
+      { id: 'w1', word: 'crunchy', category: '感觉与状态（形容词）', meaning: '嘎嘣脆、偏厚硬', vibe: '🥜 嚼坚果/爆米花，咔嚓咔嚓很响', collocations: [['crunchy nuts', '脆坚果'], ['crunchy outside', '外皮脆']], exampleEn: 'I love crunchy snacks like peanuts and popcorn.', exampleZh: '我爱吃花生、爆米花这种嘎嘣脆的零食。' },
+      { id: 'w2', word: 'crisp', category: '感觉与状态（形容词）', meaning: '薄脆、爽脆（蔬果）', vibe: '🍎 咬新鲜苹果/薄薯片，轻轻一咬就断', collocations: [['crisp chips', '薄脆薯片'], ['crisp apple', '脆苹果']], exampleEn: 'These potato chips are super light and crisp.', exampleZh: '这薯片又轻又薄脆。' },
+      { id: 'w3', word: 'fluffy', category: '感觉与状态（形容词）', meaning: '蓬松、松软的', vibe: '☁️ 刚出炉的面包，像云朵一样软绵绵', collocations: [['fluffy bread', '松软面包'], ['fluffy pancakes', '松饼']], exampleEn: 'The cake is still warm and fluffy.', exampleZh: '这蛋糕还热乎着，特别松软。' },
+      { id: 'w4', word: 'light', category: '感觉与状态（形容词）', meaning: '轻盈、清淡不油腻', vibe: '🥗 吃下去毫无负担、不压胃', collocations: [['light snack', '轻食零食'], ['light flavor', '口味清淡']], exampleEn: "Let's get something light for dinner.", exampleZh: '晚饭咱们吃点清淡不油腻的吧。' },
+      { id: 'w5', word: 'stale', category: '感觉与状态（形容词）', meaning: '放久不新鲜、受潮干硬', vibe: '🍞 面包放干发硬、薯片漏气受潮变软', collocations: [['stale bread', '干硬面包'], ['go stale', '受潮不新鲜']], exampleEn: 'Close the bag or the chips will go stale.', exampleZh: '把袋子封好，不然薯片要受潮变软了。' },
+      { id: 'w6', word: 'melt', category: '感觉与状态（形容词）', meaning: '融化、化掉', vibe: '🍦 大热天雪糕化水往下滴', collocations: [['melt in your mouth', '入口即化'], ['start to melt', '开始化了']], exampleEn: 'Eat your ice cream before it melts!', exampleZh: '趁雪糕没化赶紧吃！' },
+      { id: 'w7', word: 'satiating', category: '感觉与状态（形容词）', meaning: '顶饱又解馋的', vibe: '😋 吃完肚子饱了、嘴也满足了', collocations: [['surprisingly satiating', '意外顶饱'], ['satiating meal', '管饱的一餐']], exampleEn: 'A handful of nuts is really satiating.', exampleZh: '吃一小把坚果其实特别顶饱解馋。' },
+      { id: 'w8', word: 'cream-filled', category: '感觉与状态（形容词）', meaning: '奶油夹心的', vibe: '🍩 一口咬开，里面爆出软软的奶油馅', collocations: [['chocolate-filled', '巧克力夹心'], ['jam-filled', '果酱夹心']], exampleEn: 'Do you want a cream-filled donut?', exampleZh: '你要不要来个奶油夹心甜甜圈？' },
+      { id: 'w9', word: 'spoiled', category: '感觉与状态（形容词）', meaning: '嘴被养刁了、被惯坏', vibe: '😋 平时好东西吃多了，现在眼光变挑剔', collocations: [['a little spoiled', '有点被惯坏'], ['spoiled milk', '变质牛奶']], exampleEn: "After living in Asia, I'm spoiled by good street food.", exampleZh: '在亚洲住久了，我嘴都被好吃的街头小吃养刁了。' },
+      { id: 'w10', word: 'distinctly', category: '感觉与状态（形容词）', meaning: '明显地、极具辨识度地', vibe: '🎯 一入口某种味道直接跳出来，绝不会认错', collocations: [['distinctly remember', '清楚记得'], ['distinctly sweet', '明显偏甜']], exampleEn: 'It has a distinctly coconut flavor.', exampleZh: '它有一股非常明显的椰子味。' },
+      { id: 'w11', word: 'shrimpy', category: '感觉与状态（形容词）', meaning: '虾味很浓的', vibe: '🦐 刚撕开一包虾条，扑面而来的浓浓虾味', collocations: [['smells shrimpy', '闻着虾味浓'], ['garlicky', '蒜味重']], exampleEn: 'The moment I opened the bag, it smelled so shrimpy.', exampleZh: '袋子一打开，一股浓浓的虾味就飘出来了。' },
+
+      // 具体事物（名词）(8)
+      { id: 'w12', word: 'package', category: '具体事物（名词）', meaning: '一包、独立包装', vibe: '📦 便利店货架上一袋袋封好的零食', collocations: [['every package', '每一包'], ['open a package', '拆开一包']], exampleEn: 'I bought three packages of cookies.', exampleZh: '我买了三包饼干。' },
+      { id: 'w13', word: 'cheddar', category: '具体事物（名词）', meaning: '切达芝士、咸香黄芝士', vibe: '🧀 汉堡里那片经典的橘黄色咸芝士', collocations: [['cheddar cheese', '切达芝士'], ['cheddar flavor', '芝士味']], exampleEn: 'Can I get extra cheddar on my burger?', exampleZh: '我的汉堡能多加一片切达芝士吗？' },
+      { id: 'w14', word: 'vanilla', category: '具体事物（名词）', meaning: '香草味、普通基础款', vibe: '🍦 麦当劳最经典的白色香草甜筒', collocations: [['vanilla ice cream', '香草冰淇淋'], ['plain vanilla', '平平无奇']], exampleEn: "I'll just take a classic vanilla cone.", exampleZh: '我就要个经典的香草甜筒吧。' },
+      { id: 'w15', word: 'almond', category: '具体事物（名词）', meaning: '杏仁、巴旦木', vibe: '🌰 椭圆形、嚼着香脆的坚果', collocations: [['almond milk', '杏仁奶'], ['roasted almonds', '烤杏仁']], exampleEn: 'I like milk chocolate with almonds.', exampleZh: '我喜欢带杏仁的牛奶巧克力。' },
+      { id: 'w16', word: 'jerky', category: '具体事物（名词）', meaning: '肉干', vibe: '🥩 风干后咸香、有嚼劲的一条条牛肉干', collocations: [['beef jerky', '牛肉干'], ['pork jerky', '猪肉脯']], exampleEn: 'Beef jerky is my favorite road trip snack.', exampleZh: '牛肉干是我自驾游最爱的零食。' },
+      { id: 'w17', word: 'floss / bun', category: '具体事物（名词）', meaning: '肉松、小圆面包', vibe: '🥐 蓬松的肉丝裹在松软的小圆面包上', collocations: [['pork floss', '猪肉松'], ['pork floss bun', '肉松面包']], exampleEn: 'I grabbed a pork floss bun for breakfast.', exampleZh: '我早饭顺手买了个肉松面包。' },
+      { id: 'w18', word: 'pastries', category: '具体事物（名词）', meaning: '糕点、酥皮点心', vibe: '🥐 面包房橱窗里金黄掉渣的可颂、蛋挞', collocations: [['fresh pastries', '现烤点心'], ['French pastries', '法式糕点']], exampleEn: 'This bakery has the best pastries in town.', exampleZh: '这家面包店的酥皮点心是全城最好吃的。' },
+      { id: 'w19', word: 'pudding', category: '具体事物（名词）', meaning: '布丁、英式热烤甜点', vibe: '🍮 泡在热焦糖酱里、用勺子挖着吃的湿润软蛋糕', collocations: [['Malva pudding', '马尔瓦布丁'], ['rice pudding', '米布丁']], exampleEn: 'This warm pudding goes great with ice cream.', exampleZh: '这个热布丁配冰淇淋绝了。' },
+
+      // 地道短语（词组）(4)
+      { id: 'w20', word: 'a warm up', category: '地道短语（词组）', meaning: '热身、开胃菜', vibe: '🔥 才刚开个头，后面还有重头戏', collocations: [['just a warm up', '只是热身'], ['warm up food', '热饭']], exampleEn: "Don't get full yet, this is just a warm up.", exampleZh: '别吃太饱，这只是开胃菜。' },
+      { id: 'w21', word: 'palate cleansing', category: '地道短语（词组）', meaning: '清口、洁净味蕾', vibe: '💧 吃完重口味喝口水，把嘴里残留的味道冲干净', collocations: [['cleanse your palate', '清清口'], ['palate cleanser', '清口小食']], exampleEn: 'Drink some water to cleanse your palate.', exampleZh: '喝口水清清口，别串味了。' },
+      { id: 'w22', word: 'along the grain', category: '地道短语（词组）', meaning: '顺着肉的纹理', vibe: '🥩 顺着牛肉干一丝一丝的纹路轻松撕开', collocations: [['rip along the grain', '顺纹撕'], ['cut against the grain', '逆纹切']], exampleEn: 'Beef jerky is easier to rip along the grain.', exampleZh: '牛肉干顺着纹理撕更容易撕开。' },
+      { id: 'w23', word: 'hit me', category: '地道短语（词组）', meaning: '后劲或味道突然冲上来', vibe: '🌶️ 刚吃不觉得辣，过两秒辣劲突然炸开上头', collocations: [['the spice hit me', '辣劲上来了'], ['it just hit me', '我突然反应过来']], exampleEn: "The chili didn't seem hot at first, then it hit me.", exampleZh: '这辣椒刚开始不觉得辣，结果后劲突然冲上来了。' }
+    ];
+
+    // =========================================================================
+    // 2. App State & LocalStorage Persistence
+    // =========================================================================
+    let words = [];
+    let currentView = 'study'; // 'study' | 'all'
+    let studyQueue = [];
+    let queueIndex = 0;
+    let sessionHistory = [];
+    let previewWordId = null;
+    let selectedCategory = '全部';
+    let virtualDayOffset = 0;
+    let resetConfirmPending = false;
+    let toastTimer = null;
+    let syncUrl = '';
+    let isSyncing = false;
+    let pendingPulseWord = false;
+    let suppressClickUntil = 0;
+    let activeSwipe = null;
+
+    // Audio cache: each card's audio is preloaded on render, so taps play instantly
+    const audioCache = new Map();
+    let playerAudio = null;
+    let speakRequestId = 0;
+    let speakWatchdog = null;
+    let cachedUsVoice = null;
+
+    function escapeJsAttr(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatDateWithOffset(extraDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + virtualDayOffset + extraDays);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function buildFreshWords() {
+      return INITIAL_WORDS.map(w => ({
+        ...w,
+        stage: 'new', // 'new' | 'review'
+        interval: 0,
+        nextReviewDate: formatDateWithOffset(0)
+      }));
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          words = JSON.parse(saved);
+          // 新版本 APK 内置词合并进旧存档（按 id/单词去重，保留已有进度）
+          const ids = new Set(words.map(w => w.id));
+          const names = new Set(words.map(w => String(w.word).toLowerCase()));
+          const missing = buildFreshWords().filter(w => !ids.has(w.id) && !names.has(w.word.toLowerCase()));
+          if (missing.length > 0) {
+            words.push(...missing);
+            saveState();
+          }
+        } else {
+          words = buildFreshWords();
+          saveState();
+        }
+        syncUrl = localStorage.getItem(SYNC_URL_KEY) || '';
+      } catch (e) {
+        words = buildFreshWords();
+      }
+      rebuildStudyQueue();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+      } catch (e) {}
+    }
+
+    function isDueReview(w) {
+      return w.stage === 'review' && w.nextReviewDate <= formatDateWithOffset(0);
+    }
+
+    function rebuildStudyQueue() {
+      const dueReviews = words.filter(isDueReview).map(w => w.id);
+      const newWords = words.filter(w => w.stage === 'new').map(w => w.id);
+      studyQueue = [...dueReviews, ...newWords];
+      if (queueIndex >= studyQueue.length) queueIndex = 0;
+    }
+
+    // =========================================================================
+    // 3. American English Pronunciation Engine (Online US + Native/Web Fallback)
+    // =========================================================================
+    function cleanForSpeech(text) {
+      return String(text || '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s*（[^）]*）/g, '')
+        .replace(/\s*\/\s*/g, ', ')
+        .trim();
+    }
+
+    function pulseElement(elId) {
+      if (!elId) return;
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.classList.remove('speaking-pulse');
+      void el.offsetWidth;
+      el.classList.add('speaking-pulse');
+    }
+
+    function getBestUsSystemVoice() {
+      if (cachedUsVoice) return cachedUsVoice;
+      if (!('speechSynthesis' in window)) return null;
+      const all = window.speechSynthesis.getVoices().filter(v => {
+        const lang = (v.lang || '').toLowerCase();
+        return lang === 'en-us' || lang.startsWith('en_us') || lang.startsWith('en-us');
+      });
+      if (all.length === 0) return null;
+      const priority = ['google us english', 'samantha', 'ava', 'zoe', 'allison', 'siri', 'natural', 'alex'];
+      all.sort((a, b) => {
+        const aScore = priority.findIndex(k => a.name.toLowerCase().includes(k));
+        const bScore = priority.findIndex(k => b.name.toLowerCase().includes(k));
+        return (aScore === -1 ? 99 : aScore) - (bScore === -1 ? 99 : bScore);
+      });
+      cachedUsVoice = all[0];
+      return cachedUsVoice;
+    }
+
+    function buildAudioUrl(cleanText) {
+      // Youdao type=2 is American English (美音)
+      return `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(cleanText)}&type=2`;
+    }
+
+    function getAudioFor(url) {
+      let a = audioCache.get(url);
+      if (!a) {
+        a = new Audio();
+        a.preload = 'auto';
+        a.src = url;
+        audioCache.set(url, a);
+        if (audioCache.size > 40) {
+          const oldestKey = audioCache.keys().next().value;
+          const oldest = audioCache.get(oldestKey);
+          if (oldest !== playerAudio) audioCache.delete(oldestKey);
+        }
+      }
+      return a;
+    }
+
+    function preloadSpeech(texts) {
+      texts.forEach(t => {
+        const c = cleanForSpeech(t);
+        if (c) getAudioFor(buildAudioUrl(c));
+      });
+    }
+
+    function stopAllSpeech() {
+      clearTimeout(speakWatchdog);
+      speakWatchdog = null;
+      try {
+        if (playerAudio) playerAudio.pause();
+      } catch (e) {}
+      try {
+        if (window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
+          window.AndroidTTS.stop();
+        }
+      } catch (e) {}
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch (e) {}
+    }
+
+    function fallbackSpeakUS(cleanText, reqId) {
+      if (reqId !== speakRequestId) return;
+
+      // 1st fallback: native Android US TTS bridge inside the VibeCards APK
+      try {
+        if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+          window.AndroidTTS.speak(cleanText);
+          return;
+        }
+      } catch (e) {}
+
+      // 2nd fallback: browser Web Speech API strictly locked to en-US
+      if (!('speechSynthesis' in window)) return;
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        utter.lang = 'en-US';
+        utter.rate = 0.94;
+        const usVoice = getBestUsSystemVoice();
+        if (usVoice) utter.voice = usVoice;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function speakText(rawText, elId) {
+      const cleanText = cleanForSpeech(rawText);
+      if (!cleanText) return;
+      if (elId) pulseElement(elId);
+
+      const reqId = ++speakRequestId;
+      stopAllSpeech();
+
+      const url = buildAudioUrl(cleanText);
+      const audio = getAudioFor(url);
+      playerAudio = audio;
+
+      audio.onplaying = () => {
+        if (reqId !== speakRequestId) return;
+        clearTimeout(speakWatchdog);
+        speakWatchdog = null;
+      };
+
+      audio.onerror = () => {
+        if (reqId !== speakRequestId) return;
+        clearTimeout(speakWatchdog);
+        speakWatchdog = null;
+        audioCache.delete(url);
+        fallbackSpeakUS(cleanText, reqId);
+      };
+
+      // Safety watchdog: if online audio stalls on mobile network, switch to US TTS
+      speakWatchdog = setTimeout(() => {
+        if (reqId !== speakRequestId) return;
+        if (audio.paused || audio.currentTime === 0) {
+          try { audio.pause(); } catch (e) {}
+          fallbackSpeakUS(cleanText, reqId);
+        }
+      }, 1500);
+
+      try {
+        if (audio.readyState >= 1) audio.currentTime = 0;
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            if (reqId !== speakRequestId) return;
+            clearTimeout(speakWatchdog);
+            speakWatchdog = null;
+            fallbackSpeakUS(cleanText, reqId);
+          });
+        }
+      } catch (e) {
+        clearTimeout(speakWatchdog);
+        speakWatchdog = null;
+        fallbackSpeakUS(cleanText, reqId);
+      }
+    }
+
+    // =========================================================================
+    // 4. View Switching & Exact Card Hierarchy Rendering
+    // =========================================================================
+    function setView(view) {
+      currentView = view;
+      const studyView = document.getElementById('studyView');
+      const allView = document.getElementById('allVocabView');
+      const dock = document.getElementById('actionDock');
+      const tabStudy = document.getElementById('tabStudyBtn');
+      const tabAll = document.getElementById('tabAllBtn');
+
+      if (view === 'study') {
+        studyView.classList.remove('hidden');
+        studyView.classList.add('flex');
+        allView.classList.add('hidden');
+        allView.classList.remove('flex');
+        dock.classList.remove('hidden');
+
+        tabStudy.className = 'px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm';
+        tabAll.className = 'px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-medium transition-all text-[#6E6E73]';
+        renderStudyView();
+      } else {
+        previewWordId = null;
+        studyView.classList.add('hidden');
+        studyView.classList.remove('flex');
+        allView.classList.remove('hidden');
+        allView.classList.add('flex');
+        dock.classList.add('hidden');
+
+        tabAll.className = 'px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm';
+        tabStudy.className = 'px-3.5 py-1.5 rounded-[8.5px] text-[13px] font-medium transition-all text-[#6E6E73]';
+        renderAllVocab();
+      }
+    }
+
+    function highlightTargetInSentence(sentence, targetWord) {
+      const base = targetWord.split('/')[0].trim();
+      if (!base) return sentence;
+      try {
+        const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`(${escaped}\\w*)`, 'ig');
+        return sentence.replace(regex, '<strong class="font-semibold text-[#1D1D1F]">$1</strong>');
+      } catch (e) {
+        return sentence;
+      }
+    }
+
+    function normalizeCollocation(col) {
+      if (Array.isArray(col)) {
+        return [String(col[0] || '').trim(), String(col[1] || '').trim()];
+      }
+      if (col && typeof col === 'object') {
+        return [String(col.en || '').trim(), String(col.zh || '').trim()];
+      }
+      const str = String(col || '').trim();
+      const match = str.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/);
+      if (match) return [match[1].trim(), match[2].trim()];
+      return [str, ''];
+    }
+
+    function getActiveStudyWord() {
+      if (previewWordId) {
+        return words.find(w => w.id === previewWordId) || null;
+      }
+      if (studyQueue.length === 0) return null;
+      if (queueIndex >= studyQueue.length) queueIndex = 0;
+      if (queueIndex < 0) queueIndex = studyQueue.length - 1;
+      return words.find(w => w.id === studyQueue[queueIndex]) || null;
+    }
+
+    function renderStudyView() {
+      const stage = document.getElementById('cardStage');
+      const dock = document.getElementById('actionDock');
+      const dockContainer = document.getElementById('actionButtonsContainer');
+      const w = getActiveStudyWord();
+
+      if (!w) {
+        dock.className = 'sticky bottom-0 z-20 glass-bar border-t border-black/[0.05] px-5 pt-3 safe-bottom transition-all';
+        stage.innerHTML = `
+          <div class="apple-card px-7 py-10 flex flex-col items-center justify-center text-center">
+            <div class="w-16 h-16 rounded-full bg-[#34C759]/12 flex items-center justify-center text-3xl mb-5">✨</div>
+            <h2 class="text-[20px] font-bold text-[#1D1D1F] tracking-tight">今日学习已完成</h2>
+            <p class="text-[13.5px] text-[#86868B] mt-2 leading-relaxed">今天的新词和到期复习都已过完，明天系统会自动安排复习。</p>
+            <button onclick="setView('all')"
+              class="mt-7 w-full py-3 rounded-[16px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm active:scale-95 transition">
+              去全部词库看看
+            </button>
+          </div>
+        `;
+        dockContainer.innerHTML = `
+          <button onclick="openImportModal()"
+            class="w-full py-3.5 rounded-[18px] bg-white border border-black/[0.06] text-[#1D1D1F] text-[15px] font-semibold shadow-sm active:scale-[0.98] transition">
+            导入新词
+          </button>
+        `;
+        return;
+      }
+
+      const isNew = w.stage === 'new';
+      const isDue = isDueReview(w);
+      const statusBadge = previewWordId
+        ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-black/[0.06] text-[#6E6E73]">词库预览</span>`
+        : isNew
+          ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#007AFF]/10 text-[#007AFF]">今日新词</span>`
+          : isDue
+            ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FF9500]/12 text-[#C97000]">到期复习</span>`
+            : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-black/[0.05] text-[#86868B]">已看过</span>`;
+
+      const progressText = previewWordId ? '' : `${queueIndex + 1} / ${studyQueue.length}`;
+      const escapedWord = escapeJsAttr(w.word);
+      const escapedEx = escapeJsAttr(w.exampleEn);
+      const len = w.word.length;
+      const wordSizeClass = len >= 14 ? 'text-[34px]' : (w.word.includes(' ') || len >= 11 ? 'text-[38px]' : 'text-[48px]');
+      const normalizedCols = (w.collocations || []).slice(0, 2).map(normalizeCollocation);
+
+      stage.innerHTML = `
+        <article id="activeCard" class="apple-card px-[22px] py-[22px] flex flex-col justify-between">
+          <!-- Top Meta Row -->
+          <div class="flex items-center justify-between">
+            ${statusBadge}
+            <span class="text-[12px] font-medium text-[#AEAEB2] tabular-nums">${progressText}</span>
+          </div>
+
+          <!-- Center Word + Bare Meaning + Warm Beige Sensory Note -->
+          <div class="my-auto py-5 flex flex-col items-center text-center">
+            <button id="mainWordBtn" onclick="speakText('${escapedWord}', 'mainWordBtn')"
+              class="${wordSizeClass} leading-[1.08] font-bold tracking-[-0.03em] text-[#1D1D1F] cursor-pointer active:scale-95 transition-transform duration-75">
+              ${w.word}
+            </button>
+
+            <div class="mt-6 flex flex-col items-center w-full">
+              <p class="text-[14px] font-normal text-[#6E6E73] text-center leading-snug">
+                ${w.meaning}
+              </p>
+
+              <div class="mt-2.5 w-full rounded-[12px] bg-[#F7F6F2] border border-[#EFECE4] px-3 py-2 text-center">
+                <p class="text-[13px] text-[#5C5852] leading-relaxed">
+                  ${w.vibe}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom: Aligned Collocation Bars + 24px Gap + Left-Aligned Example -->
+          <div class="w-full">
+            <div class="space-y-2 w-full">
+              ${normalizedCols.map(([en, zh], idx) => `
+                <button id="colBtn_${idx}" onclick="speakText('${escapeJsAttr(en)}', 'colBtn_${idx}')"
+                  class="w-full px-3.5 py-2.5 rounded-[12px] bg-[#F5F5F7] hover:bg-[#EBEBF0] flex items-center justify-between gap-2 text-left transition duration-75 active:scale-[0.98]">
+                  <span class="text-[14px] font-medium text-[#1D1D1F] leading-snug">${en}</span>
+                  ${zh ? `<span class="text-[12px] text-[#8E8E93] shrink-0">${zh}</span>` : ''}
+                </button>
+              `).join('')}
+            </div>
+
+            <div id="exampleCard" onclick="speakText('${escapedEx}', 'exampleCard')"
+              class="mt-6 w-full px-3.5 py-3 rounded-[14px] bg-[#F5F5F7] border-l-[3px] border-l-[#D1D1D6] text-left cursor-pointer active:opacity-75 transition duration-75 space-y-1">
+              <p class="text-[13.5px] text-[#3A3A3C] leading-[1.52]" style="text-wrap: pretty;">
+                ${highlightTargetInSentence(w.exampleEn, w.word)}
+              </p>
+              ${w.exampleZh ? `<p class="text-[12px] text-[#8E8E93] leading-relaxed">${w.exampleZh}</p>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+
+      // Dynamic Bottom Bar: no Next button for new words (pure swipe left/right!)
+      if (previewWordId) {
+        dock.className = 'sticky bottom-0 z-20 glass-bar border-t border-black/[0.05] px-5 pt-3 safe-bottom transition-all';
+        dockContainer.innerHTML = `
+          <button onclick="previewWordId=null; setView('all')"
+            class="w-full py-3.5 rounded-[18px] bg-[#1D1D1F] text-white text-[15px] font-semibold shadow-sm active:scale-[0.98] transition">
+            返回全部词库
+          </button>
+        `;
+      } else if (isDue) {
+        dock.className = 'sticky bottom-0 z-20 glass-bar border-t border-black/[0.05] px-5 pt-3 safe-bottom transition-all';
+        dockContainer.innerHTML = `
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="markReviewResult(false)"
+              class="py-3.5 rounded-[18px] bg-[#FF3B30]/[0.1] text-[#D70015] text-[15.5px] font-semibold active:scale-[0.97] transition hover:bg-[#FF3B30]/[0.14]">
+              不记得
+            </button>
+            <button onclick="markReviewResult(true)"
+              class="py-3.5 rounded-[18px] bg-[#34C759] text-white text-[15.5px] font-semibold shadow-[0_6px_18px_rgba(52,199,89,0.28)] active:scale-[0.97] transition hover:brightness-105">
+              记得
+            </button>
+          </div>
+        `;
+      } else {
+        dock.className = 'sticky bottom-0 z-20 px-5 pt-1 safe-bottom bg-transparent transition-all';
+        dockContainer.innerHTML = `
+          <p class="text-center text-[12px] text-[#AEAEB2] tracking-wide select-none py-2">
+            ${sessionHistory.length > 0 ? '← 左滑下一个 · 右滑回看' : '← 左滑下一个'}
+          </p>
+        `;
+      }
+
+      if (pendingPulseWord) {
+        pendingPulseWord = false;
+        pulseElement('mainWordBtn');
+      }
+
+      // Preload this card's audio (word + collocations + example) for instant taps
+      preloadSpeech([w.word, ...normalizedCols.map(c => c[0]), w.exampleEn]);
+      // Also warm up the next card's word so auto-speak on swipe starts fast
+      if (!previewWordId && studyQueue.length > 1) {
+        const nw = peekWordById(studyQueue[(queueIndex + 1) % studyQueue.length]);
+        if (nw) preloadSpeech([nw.word]);
+      }
+
+      bindCardTouchGestures();
+    }
+
+    // =========================================================================
+    // 5. Spaced Repetition Actions & Card Navigation (Auto-Speak on Swipe!)
+    // =========================================================================
+    function animateCardOut(direction, onComplete) {
+      const card = document.getElementById('activeCard');
+      if (!card) {
+        onComplete();
+        return;
+      }
+      card.classList.add('animating');
+      const shiftX = direction === 'left' ? -360 : 360;
+      const rot = direction === 'left' ? -10 : 10;
+      card.style.transform = `translateX(${shiftX}px) rotate(${rot}deg)`;
+      card.style.opacity = '0';
+      setTimeout(onComplete, 195);
+    }
+
+    function peekWordById(id) {
+      if (!id) return null;
+      return words.find(w => w.id === id) || null;
+    }
+
+    function markReviewResult(remembered) {
+      const w = getActiveStudyWord();
+      if (!w || previewWordId) return;
+
+      // Determine next word BEFORE animation so speech starts synchronously on tap
+      // 记得 / 不记得 都会把该词移出今天的队列
+      let nextWord = null;
+      if (studyQueue.length > 1) {
+        const nextIdx = queueIndex + 1 >= studyQueue.length ? 0 : queueIndex + 1;
+        nextWord = peekWordById(studyQueue[nextIdx]);
+      }
+      if (nextWord) {
+        pendingPulseWord = true;
+        speakText(nextWord.word);
+      }
+
+      animateCardOut(remembered ? 'left' : 'right', () => {
+        if (remembered) {
+          const curIdx = EBBINGHAUS_STEPS.indexOf(w.interval);
+          const nextIdx = curIdx === -1 ? 0 : Math.min(curIdx + 1, EBBINGHAUS_STEPS.length - 1);
+          w.interval = EBBINGHAUS_STEPS[nextIdx];
+          w.nextReviewDate = formatDateWithOffset(w.interval);
+          studyQueue.splice(queueIndex, 1);
+          if (queueIndex >= studyQueue.length) queueIndex = 0;
+          showToast(`已记住 · ${w.interval} 天后再复习`, '#34C759');
+        } else {
+          // 不记得：明天继续出现；之后记住则从遗忘曲线第 1 级（1 天）重新开始
+          w.interval = 0;
+          w.nextReviewDate = formatDateWithOffset(1);
+          studyQueue.splice(queueIndex, 1);
+          if (queueIndex >= studyQueue.length) queueIndex = 0;
+          showToast('没关系 · 明天继续复习', '#FF9500');
+        }
+        saveState();
+        renderStudyView();
+      });
+    }
+
+    function nextCard() {
+      if (previewWordId || studyQueue.length === 0) return;
+      const w = getActiveStudyWord();
+      if (!w) return;
+
+      const isDue = isDueReview(w);
+      let nextWord = null;
+
+      if (!isDue) {
+        // New word or just-viewed word: pop from active queue and advance
+        if (studyQueue.length > 1) {
+          const nextIdx = queueIndex + 1 >= studyQueue.length ? 0 : queueIndex + 1;
+          nextWord = peekWordById(studyQueue[nextIdx]);
+        }
+      } else {
+        // Due review word: browse past it without grading yet
+        if (studyQueue.length > 1) {
+          const nextIdx = (queueIndex + 1) % studyQueue.length;
+          nextWord = peekWordById(studyQueue[nextIdx]);
+        }
+      }
+
+      // Speak synchronously inside the swipe gesture handler so mobile never blocks it
+      if (nextWord) {
+        pendingPulseWord = true;
+        speakText(nextWord.word);
+      }
+
+      animateCardOut('left', () => {
+        if (!isDue) {
+          if (w.stage === 'new') {
+            w.stage = 'review';
+            w.interval = EBBINGHAUS_STEPS[0];
+            w.nextReviewDate = formatDateWithOffset(w.interval);
+            saveState();
+          }
+          sessionHistory.push(w.id);
+          studyQueue.splice(queueIndex, 1);
+          if (queueIndex >= studyQueue.length) queueIndex = 0;
+        } else {
+          queueIndex = (queueIndex + 1) % studyQueue.length;
+        }
+        renderStudyView();
+      });
+    }
+
+    function prevCard() {
+      if (previewWordId) return;
+
+      if (sessionHistory.length > 0) {
+        const prevId = sessionHistory[sessionHistory.length - 1];
+        const prevWord = peekWordById(prevId);
+        if (prevWord) {
+          pendingPulseWord = true;
+          speakText(prevWord.word);
+          animateCardOut('right', () => {
+            sessionHistory.pop();
+            const existingIdx = studyQueue.indexOf(prevId);
+            if (existingIdx !== -1) {
+              queueIndex = existingIdx;
+            } else {
+              studyQueue.splice(queueIndex, 0, prevId);
+            }
+            renderStudyView();
+          });
+          return;
+        }
+      }
+
+      if (studyQueue.length <= 1) return;
+      const targetIdx = (queueIndex - 1 + studyQueue.length) % studyQueue.length;
+      const targetWord = peekWordById(studyQueue[targetIdx]);
+      if (targetWord) {
+        pendingPulseWord = true;
+        speakText(targetWord.word);
+      }
+      animateCardOut('right', () => {
+        queueIndex = targetIdx;
+        renderStudyView();
+      });
+    }
+
+    // =========================================================================
+    // 6. Touch & Mouse Swipe Gestures (Works Anywhere on Card, No Listener Leak)
+    // =========================================================================
+    function startDrag(card, clientX, clientY) {
+      activeSwipe = {
+        card,
+        startX: clientX,
+        startY: clientY,
+        deltaX: 0,
+        startTime: Date.now(),
+        isHorizontal: null
+      };
+      card.classList.remove('animating');
+      card.classList.add('dragging');
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!activeSwipe) return;
+      const dx = clientX - activeSwipe.startX;
+      const dy = clientY - activeSwipe.startY;
+      if (activeSwipe.isHorizontal === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+        activeSwipe.isHorizontal = Math.abs(dx) > Math.abs(dy);
+      }
+      if (!activeSwipe.isHorizontal) return;
+
+      activeSwipe.deltaX = dx;
+      suppressClickUntil = Date.now() + 320;
+      const rotate = Math.max(-10, Math.min(10, dx / 28));
+      const opacity = Math.max(0.65, 1 - Math.abs(dx) / 520);
+      activeSwipe.card.style.transform = `translateX(${dx}px) rotate(${rotate}deg)`;
+      activeSwipe.card.style.opacity = String(opacity);
+    }
+
+    function endDrag() {
+      if (!activeSwipe) return;
+      const { card, deltaX, startTime, isHorizontal } = activeSwipe;
+      activeSwipe = null;
+
+      card.classList.remove('dragging');
+      card.classList.add('animating');
+
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(deltaX) / elapsed;
+      const triggered = isHorizontal && (Math.abs(deltaX) > 58 || (Math.abs(deltaX) > 28 && velocity > 0.35));
+
+      if (isHorizontal && Math.abs(deltaX) > 10) {
+        suppressClickUntil = Date.now() + 350;
+      }
+
+      if (triggered) {
+        if (deltaX < 0) {
+          nextCard();
+        } else {
+          prevCard();
+        }
+      } else {
+        card.style.transform = 'translateX(0px) rotate(0deg)';
+        card.style.opacity = '1';
+      }
+    }
+
+    function bindCardTouchGestures() {
+      const card = document.getElementById('activeCard');
+      if (!card) return;
+
+      card.addEventListener('touchstart', e => {
+        const t = e.touches[0];
+        startDrag(card, t.clientX, t.clientY);
+      }, { passive: true });
+
+      card.addEventListener('touchmove', e => {
+        const t = e.touches[0];
+        moveDrag(t.clientX, t.clientY);
+      }, { passive: true });
+
+      card.addEventListener('touchend', endDrag);
+      card.addEventListener('touchcancel', endDrag);
+
+      card.addEventListener('mousedown', e => {
+        startDrag(card, e.clientX, e.clientY);
+      });
+    }
+
+    // =========================================================================
+    // 7. All Vocabulary View (3 Fixed Categories + Search)
+    // =========================================================================
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      renderAllVocab();
+    }
+
+    function openWordPreview(wordId) {
+      previewWordId = wordId;
+      const w = peekWordById(wordId);
+      if (w) {
+        pendingPulseWord = true;
+        speakText(w.word);
+      }
+      setView('study');
+    }
+
+    function renderAllVocab() {
+      const pillsEl = document.getElementById('categoryPills');
+      const listEl = document.getElementById('vocabList');
+      const countEl = document.getElementById('vocabCountLabel');
+      const query = (document.getElementById('vocabSearchInput')?.value || '').trim().toLowerCase();
+
+      pillsEl.innerHTML = CATEGORIES.map(cat => {
+        const active = selectedCategory === cat;
+        const count = cat === '全部' ? words.length : words.filter(w => w.category === cat).length;
+        return `
+          <button onclick="selectCategory('${cat}')"
+            class="shrink-0 px-3.5 py-1.5 rounded-full text-[12.5px] transition-all ${
+              active
+                ? 'bg-[#1D1D1F] text-white font-semibold shadow-sm'
+                : 'bg-white text-[#6E6E73] border border-black/[0.05] font-medium'
+            }">
+            ${cat} <span class="opacity-65 ml-0.5 tabular-nums">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      const filtered = words.filter(w => {
+        const catMatch = selectedCategory === '全部' || w.category === selectedCategory;
+        if (!catMatch) return false;
+        if (!query) return true;
+        return (
+          w.word.toLowerCase().includes(query) ||
+          (w.meaning || '').toLowerCase().includes(query) ||
+          (w.vibe || '').toLowerCase().includes(query)
+        );
+      });
+
+      countEl.textContent = `共 ${filtered.length} 个词`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white rounded-[20px] p-8 text-center text-[13.5px] text-[#86868B] border border-black/[0.04]">
+            没有找到匹配的单词
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(w => {
+        const stageTag = w.stage === 'new'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#007AFF]/10 text-[#007AFF]">新词</span>'
+          : isDueReview(w)
+            ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#FF9500]/12 text-[#C97000]">待复习</span>'
+            : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#34C759]/12 text-[#248A3D]">${w.interval}天后</span>`;
+
+        return `
+          <div onclick="openWordPreview('${w.id}')"
+            class="bg-white rounded-[18px] px-4 py-3.5 border border-black/[0.045] shadow-[0_2px_10px_rgba(0,0,0,0.02)] flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[16px] font-bold text-[#1D1D1F] tracking-tight truncate">${w.word}</span>
+                ${stageTag}
+              </div>
+              <p class="text-[13px] text-[#6E6E73] mt-0.5 truncate">${w.meaning}</p>
+              <p class="text-[11.5px] text-[#98989D] mt-0.5 truncate">${w.vibe}</p>
+            </div>
+            <button onclick="event.stopPropagation(); speakText('${escapeJsAttr(w.word)}')"
+              class="w-9 h-9 rounded-full bg-[#F5F5F7] text-[#1D1D1F] flex items-center justify-center shrink-0 active:scale-90 transition duration-75">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. 7-Day Review Schedule Modal & Simulation
+    // =========================================================================
+    function openScheduleModal() {
+      resetConfirmPending = false;
+      renderScheduleModal();
+      document.getElementById('scheduleModal').classList.remove('hidden');
+    }
+
+    function closeScheduleModal() {
+      document.getElementById('scheduleModal').classList.add('hidden');
+    }
+
+    function renderScheduleModal() {
+      const newCount = words.filter(w => w.stage === 'new').length;
+      const dueCount = words.filter(isDueReview).length;
+      const inReviewCount = words.filter(w => w.stage === 'review').length;
+
+      document.getElementById('schedNewCount').textContent = newCount;
+      document.getElementById('schedDueCount').textContent = dueCount;
+      document.getElementById('schedMasteredCount').textContent = inReviewCount;
+
+      const resetBtn = document.getElementById('resetProgressBtn');
+      if (resetBtn) {
+        resetBtn.textContent = resetConfirmPending ? '再次点击确认重置所有进度' : '重置所有学习进度';
+      }
+    }
+
+    function handleResetProgress() {
+      if (!resetConfirmPending) {
+        resetConfirmPending = true;
+        renderScheduleModal();
+        return;
+      }
+      resetConfirmPending = false;
+      virtualDayOffset = 0;
+      sessionHistory = [];
+      previewWordId = null;
+      words = words.map(w => ({
+        ...w,
+        stage: 'new',
+        interval: 0,
+        nextReviewDate: formatDateWithOffset(0)
+      }));
+      saveState();
+      rebuildStudyQueue();
+      closeScheduleModal();
+      setView('study');
+      showToast('已重置所有学习进度', '#FF9500');
+    }
+
+    // =========================================================================
+    // 9. Cloud Auto-Sync (Google Sheets CSV) & Batch Import Modal
+    // =========================================================================
+    function openImportModal(defaultTab = 'cloud') {
+      const inputEl = document.getElementById('syncUrlInput');
+      if (inputEl) inputEl.value = syncUrl;
+      switchImportTab(defaultTab);
+      document.getElementById('importModal').classList.remove('hidden');
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').classList.add('hidden');
+    }
+
+    function switchImportTab(tab) {
+      const cloudBtn = document.getElementById('importTabCloud');
+      const manualBtn = document.getElementById('importTabManual');
+      const cloudPane = document.getElementById('cloudSyncPane');
+      const manualPane = document.getElementById('manualImportPane');
+
+      if (tab === 'cloud') {
+        cloudPane.classList.remove('hidden');
+        manualPane.classList.add('hidden');
+        cloudBtn.className = 'py-1.5 rounded-[9px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm';
+        manualBtn.className = 'py-1.5 rounded-[9px] text-[13px] font-medium transition-all text-[#6E6E73]';
+      } else {
+        manualPane.classList.remove('hidden');
+        cloudPane.classList.add('hidden');
+        manualBtn.className = 'py-1.5 rounded-[9px] text-[13px] font-semibold transition-all bg-white text-[#1D1D1F] shadow-sm';
+        cloudBtn.className = 'py-1.5 rounded-[9px] text-[13px] font-medium transition-all text-[#6E6E73]';
+      }
+    }
+
+    function handleTopSyncClick() {
+      if (!syncUrl) {
+        openImportModal('cloud');
+        return;
+      }
+      syncFromGoogleSheets(false);
+    }
+
+    function saveAndSyncCloud() {
+      let val = (document.getElementById('syncUrlInput')?.value || '').trim();
+      if (!val || !val.startsWith('http')) {
+        showToast('请粘贴有效的 CSV 发布链接', '#FF9500');
+        return;
+      }
+      // 兼容直接粘贴「共享」链接（/edit?usp=sharing），自动转换成可读取的 CSV 地址
+      const idMatch = val.match(/\/spreadsheets\/d\/([\w-]+)/);
+      const isCsvLink = /output=csv|tqx=out:csv|format=csv/.test(val);
+      if (idMatch && idMatch[1] !== 'e' && !isCsvLink) {
+        const gidMatch = val.match(/[#&?]gid=(\d+)/);
+        val = `https://docs.google.com/spreadsheets/d/${idMatch[1]}/gviz/tq?tqx=out:csv&gid=${gidMatch ? gidMatch[1] : 0}`;
+        document.getElementById('syncUrlInput').value = val;
+      }
+      syncUrl = val;
+      try {
+        localStorage.setItem(SYNC_URL_KEY, syncUrl);
+      } catch (e) {}
+      closeImportModal();
+      syncFromGoogleSheets(false);
+    }
+
+    // RFC-4180 Compliant CSV Parser (handles quoted fields, commas, and newlines)
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field.trim());
+            field = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    // Map Google Sheets Column H ("类型") into the 3 App Categories
+    function mapSheetTypeToCategory(sheetType, word) {
+      const t = String(sheetType || '').trim();
+      if (CATEGORIES.includes(t) && t !== '全部') return t;
+      if (['食物与包装', '物品与场所'].some(k => t.includes(k))) {
+        return '具体事物（名词）';
+      }
+      if (['口感与状态', '风味与修饰', '评价与感受'].some(k => t.includes(k))) {
+        return '感觉与状态（形容词）';
+      }
+      if (['地道短语', '动作与习惯', '社交与衔接'].some(k => t.includes(k))) {
+        return '地道短语（词组）';
+      }
+      return word.includes(' ') ? '地道短语（词组）' : '感觉与状态（形容词）';
+    }
+
+    function parseCollocationsField(raw) {
+      const cleaned = String(raw || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .split(/[\n;；]+/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(normalizeCollocation);
+      return cleaned;
+    }
+
+    function parseExampleField(raw, word) {
+      const parts = String(raw || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .split(/\n|\s*\/\s*/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      return {
+        exampleEn: parts[0] || `Let's use "${word}" today.`,
+        exampleZh: parts[1] || ''
+      };
+    }
+
+    function loadSheetViaJsonp(sheetId, gid) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__vcSheetCb_' + Date.now();
+        const script = document.createElement('script');
+        const timer = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 15000);
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          script.remove();
+        }
+        window[cbName] = resp => {
+          cleanup();
+          if (!resp || resp.status === 'error' || !resp.table) {
+            reject(new Error('sheet error'));
+            return;
+          }
+          const rows = (resp.table.rows || []).map(r =>
+            (r.c || []).map(cell => {
+              if (!cell) return '';
+              const v = typeof cell.v === 'string' ? cell.v : (cell.f != null ? cell.f : (cell.v != null ? cell.v : ''));
+              return String(v).trim();
+            })
+          );
+          resolve(rows);
+        };
+        script.onerror = () => { cleanup(); reject(new Error('load error')); };
+        script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json;responseHandler:${cbName}&headers=1&gid=${gid}&_t=${Date.now()}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function syncFromGoogleSheets(isAuto = false) {
+      if (!syncUrl || isSyncing) return;
+      isSyncing = true;
+      const syncIcon = document.getElementById('syncIcon');
+      if (syncIcon) syncIcon.classList.add('sync-spinning');
+
+      try {
+        let rows;
+        const sheetIdMatch = syncUrl.match(/\/spreadsheets\/d\/([\w-]+)/);
+        if (sheetIdMatch && sheetIdMatch[1] !== 'e') {
+          // 共享链接：用 JSONP 方式读取，绕开浏览器/WebView 的跨域限制
+          const gidMatch = syncUrl.match(/[#&?]gid=(\d+)/);
+          rows = await loadSheetViaJsonp(sheetIdMatch[1], gidMatch ? gidMatch[1] : '0');
+        } else {
+          // 「发布到网络」的 CSV 链接或其他支持跨域的 CSV
+          const sep = syncUrl.includes('?') ? '&' : '?';
+          const res = await fetch(`${syncUrl}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error('Network error');
+          rows = parseCSV(await res.text());
+        }
+
+        const existingMap = new Map(words.map(w => [w.word.toLowerCase(), w]));
+        let addedCount = 0;
+        let updatedCount = 0;
+
+        rows.forEach(cols => {
+          if (!cols || cols.length < 2) return;
+          const word = (cols[0] || '').replace(/^\uFEFF/, '').trim();
+          if (!word || word === '单词/短语') return;
+
+          // Support both 10-column Google Sheets layout and compact 5-column layout
+          const isTenCol = cols.length >= 6 && (['生词', '模糊', '已熟', ''].includes(cols[1]) || cols.length >= 8);
+          const meaning = isTenCol ? (cols[2] || '') : (cols[1] || '');
+          const vibe = isTenCol ? (cols[3] || `✨ ${meaning}`) : (cols[2] || `✨ ${meaning}`);
+          const colloRaw = isTenCol ? (cols[4] || word) : (cols[3] || word);
+          const exRaw = isTenCol ? (cols[5] || '') : (cols[4] || '');
+          const sheetType = isTenCol ? (cols[7] || '') : '';
+
+          const collocations = parseCollocationsField(colloRaw);
+          const { exampleEn, exampleZh } = parseExampleField(exRaw, word);
+
+          // 已存在的词：同步表格中修改过的内容，保留复习进度
+          const existing = existingMap.get(word.toLowerCase());
+          if (existing) {
+            const patch = {
+              meaning,
+              vibe,
+              collocations: collocations.length > 0 ? collocations : [[word, '']],
+              exampleEn,
+              exampleZh,
+              category: mapSheetTypeToCategory(sheetType, word)
+            };
+            if (JSON.stringify(patch) !== JSON.stringify({
+              meaning: existing.meaning, vibe: existing.vibe, collocations: existing.collocations,
+              exampleEn: existing.exampleEn, exampleZh: existing.exampleZh, category: existing.category
+            })) {
+              Object.assign(existing, patch);
+              updatedCount++;
+            }
+            return;
+          }
+
+          const newWord = {
+            id: 'w_sync_' + Date.now() + '_' + addedCount,
+            word,
+            meaning,
+            vibe,
+            collocations: collocations.length > 0 ? collocations : [[word, '']],
+            exampleEn,
+            exampleZh,
+            category: mapSheetTypeToCategory(sheetType, word),
+            stage: 'new',
+            interval: 0,
+            nextReviewDate: formatDateWithOffset(0)
+          };
+          words.unshift(newWord);
+          existingMap.set(word.toLowerCase(), newWord);
+          addedCount++;
+        });
+
+        lastSyncAt = Date.now();
+        if (addedCount > 0 || updatedCount > 0) {
+          saveState();
+          rebuildStudyQueue();
+          if (currentView === 'study') renderStudyView(); else renderAllVocab();
+          const parts = [];
+          if (addedCount > 0) parts.push(`新增 ${addedCount} 个词`);
+          if (updatedCount > 0) parts.push(`更新 ${updatedCount} 个词`);
+          showToast(`已同步 · ${parts.join(' · ')}`, '#34C759');
+        } else if (!isAuto) {
+          showToast('词库已是最新', '#007AFF');
+        }
+      } catch (e) {
+        if (!isAuto) {
+          showToast('同步失败，请检查 CSV 链接', '#FF3B30');
+        }
+      } finally {
+        isSyncing = false;
+        if (syncIcon) syncIcon.classList.remove('sync-spinning');
+      }
+    }
+
+    function guessCategory(word, rawCat) {
+      return mapSheetTypeToCategory(rawCat, word);
+    }
+
+    function handleBulkImport() {
+      const raw = document.getElementById('bulkInput').value.trim();
+      if (!raw) {
+        showToast('请先粘贴表格内容', '#FF9500');
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const existing = new Set(words.map(w => w.word.toLowerCase()));
+      let added = 0;
+
+      lines.forEach(line => {
+        const cols = (line.includes('\t') ? line.split('\t') : line.split('|')).map(c => c.trim());
+        if (cols.length < 2) return;
+        const word = cols[0];
+        if (!word || word === '单词/短语' || existing.has(word.toLowerCase())) return;
+
+        const hasStatusCol = ['生词', '模糊', '已熟'].includes(cols[1]);
+        const meaning = hasStatusCol ? (cols[2] || '') : (cols[1] || '');
+        const vibe = hasStatusCol ? (cols[3] || `✨ ${meaning}`) : (cols[2] || `✨ ${meaning}`);
+        const colloRaw = hasStatusCol ? (cols[4] || word) : (cols[3] || word);
+        const exRaw = hasStatusCol ? (cols[5] || '') : (cols[4] || '');
+        const exParts = exRaw.split(/\s*\/\s*/);
+
+        const collocations = colloRaw
+          .split(/[;；]/)
+          .map(s => s.trim())
+          .filter(Boolean)
+          .slice(0, 2)
+          .map(normalizeCollocation);
+
+        words.unshift({
+          id: 'w_' + Date.now() + '_' + added,
+          word,
+          meaning,
+          vibe,
+          collocations: collocations.length > 0 ? collocations : [[word, '']],
+          exampleEn: exParts[0] || `Let's use "${word}" today.`,
+          exampleZh: exParts[1] || '',
+          category: guessCategory(word, ''),
+          stage: 'new',
+          interval: 0,
+          nextReviewDate: formatDateWithOffset(0)
+        });
+        existing.add(word.toLowerCase());
+        added++;
+      });
+
+      if (added > 0) {
+        saveState();
+        rebuildStudyQueue();
+        document.getElementById('bulkInput').value = '';
+        closeImportModal();
+        if (currentView === 'study') renderStudyView(); else renderAllVocab();
+        showToast(`已导入 ${added} 个今日新词`, '#34C759');
+      } else {
+        showToast('未识别到新词', '#FF9500');
+      }
+    }
+
+    // =========================================================================
+    // 10. Toast & Keyboard Shortcuts
+    // =========================================================================
+    function showToast(msg, color = '#34C759') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      document.getElementById('toastDot').style.backgroundColor = color;
+      toast.classList.remove('opacity-0', '-translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-3');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 1700);
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (currentView !== 'study') return;
+      if (e.key === 'ArrowRight') nextCard();
+      if (e.key === 'ArrowLeft') prevCard();
+      if (e.key === ' ') {
+        e.preventDefault();
+        const w = getActiveStudyWord();
+        if (w) speakText(w.word, 'mainWordBtn');
+      }
+    });
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedUsVoice = null;
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    // Prevent button clicks from firing immediately after a horizontal card swipe
+    const cardStageEl = document.getElementById('cardStage');
+    if (cardStageEl) {
+      cardStageEl.addEventListener('click', e => {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
+
+    // Register global mouse drag handlers once (no listener leaks on re-render)
+    window.addEventListener('mousemove', e => {
+      if (activeSwipe) moveDrag(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      if (activeSwipe) endDrag();
+    });
+
+    // Boot App
+    let lastSyncAt = 0;
+    loadState();
+    let lastQueueDate = formatDateWithOffset(0);
+    renderStudyView();
+    if (syncUrl) {
+      syncFromGoogleSheets(true);
+    }
+
+    // 从后台切回 App 时：跨天自动刷新今日队列；距上次同步超过 10 分钟则自动拉取新词
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const today = formatDateWithOffset(0);
+      if (today !== lastQueueDate) {
+        lastQueueDate = today;
+        sessionHistory = [];
+        previewWordId = null;
+        rebuildStudyQueue();
+        if (currentView === 'study') renderStudyView(); else renderAllVocab();
+      }
+      if (syncUrl && Date.now() - lastSyncAt > 10 * 60 * 1000) {
+        syncFromGoogleSheets(true);
+      }
+    });
+  </script>
+</body>
+</html>

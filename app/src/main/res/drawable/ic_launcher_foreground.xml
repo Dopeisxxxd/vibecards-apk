@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist Apple-style Flashcard Icon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,26 L74,26 C77.31,26 80,28.69 80,32 L80,76 C80,79.31 77.31,82 74,82 L34,82 C30.69,82 28,79.31 28,76 L28,32 C28,28.69 30.69,26 34,26 Z" />
+    <!-- Stylized V mark -->
+    <path
+        android:fillColor="#007AFF"
+        android:pathData="M43,43 L49,43 L54,59 L59,43 L65,43 L56.8,66 L51.2,66 Z" />
+</vector>
